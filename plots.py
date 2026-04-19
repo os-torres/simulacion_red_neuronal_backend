@@ -23,15 +23,17 @@ def _fig_to_bytes(fig) -> bytes:
 #  Gráfica: Evolución del error y precisión
 # ────────────────────────────────────────────────────────────────────
 def plot_error() -> bytes:
-    nn  = state.nn
-    t   = list(range(len(nn.loss_history)))
+    nn = state.nn
+    # epoch_history contiene la época real de cada registro (eje X correcto).
+    # Fallback a índices si el atributo no existe (compatibilidad hacia atrás).
+    t = getattr(nn, 'epoch_history', None) or list(range(len(nn.loss_history)))
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5), facecolor='#F0F4F8')
 
     ax1.plot(t, nn.loss_history, color='#E74C3C', linewidth=2)
     ax1.fill_between(t, nn.loss_history, alpha=0.15, color='#E74C3C')
     ax1.set_title('Pérdida (Entropía Cruzada)', fontweight='bold', fontsize=11)
-    ax1.set_xlabel('Registro (cada N épocas)')
+    ax1.set_xlabel('Época')
     ax1.set_ylabel('Pérdida')
     ax1.grid(True, alpha=0.3)
     ax1.set_facecolor('#FAFBFC')
@@ -40,15 +42,16 @@ def plot_error() -> bytes:
     ax2.plot(t, acc_pct, color='#3498DB', linewidth=2)
     ax2.fill_between(t, acc_pct, alpha=0.15, color='#3498DB')
     ax2.set_title('Precisión por época', fontweight='bold', fontsize=11)
-    ax2.set_xlabel('Registro (cada N épocas)')
+    ax2.set_xlabel('Época')
     ax2.set_ylabel('Precisión (%)')
     ax2.set_ylim(0, 105)
     ax2.grid(True, alpha=0.3)
     ax2.set_facecolor('#FAFBFC')
 
     final_acc = nn.accuracy_history[-1] * 100 if nn.accuracy_history else 0
+    epochs_done = getattr(nn, 'epochs_done', t[-1] if t else 0)
     fig.suptitle(
-        f'Evolución del Entrenamiento  |  Precisión final: {final_acc:.2f}%',
+        f'Evolución del Entrenamiento  |  Épocas: {epochs_done}  |  Precisión final: {final_acc:.2f}%',
         fontsize=12, fontweight='bold', y=1.02
     )
     fig.tight_layout()
@@ -61,7 +64,7 @@ def plot_error() -> bytes:
 def plot_weights() -> bytes:
     nn       = state.nn
     n_layers = nn.n_layers
-    t        = list(range(len(nn.weight_history)))
+    t        = getattr(nn, 'epoch_history', None) or list(range(len(nn.weight_history)))
 
     fig, axes = plt.subplots(n_layers, 1,
                              figsize=(11, max(3.5 * n_layers, 7)),
@@ -91,7 +94,7 @@ def plot_weights() -> bytes:
 
         ax.set_title(f'Capa {label}  ({n_in}×{n_out} = {total} pesos{nota})',
                      fontsize=9, fontweight='bold')
-        ax.set_xlabel('Registro', fontsize=8)
+        ax.set_xlabel('Época', fontsize=8)
         ax.set_ylabel('Valor del peso', fontsize=8)
         ax.grid(True, alpha=0.2)
         ax.set_facecolor('#FAFBFC')
@@ -119,8 +122,8 @@ def plot_confusion_matrix() -> bytes:
 
     ax.set_xticks(range(n))
     ax.set_yticks(range(n))
-    ax.set_xticklabels([f'Clase {i}' for i in range(n)], rotation=30, ha='right')
-    ax.set_yticklabels([f'Clase {i}' for i in range(n)])
+    ax.set_xticklabels([f'Clase {i + 1}' for i in range(n)], rotation=30, ha='right')
+    ax.set_yticklabels([f'Clase {i + 1}' for i in range(n)])
     ax.set_xlabel('Predicho', fontsize=9)
     ax.set_ylabel('Real', fontsize=9)
 

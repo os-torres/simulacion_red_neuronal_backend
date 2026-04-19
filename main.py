@@ -13,6 +13,7 @@ Endpoints:
     GET  /api/plot/error            → PNG evolución error+precisión
     GET  /api/plot/weights          → PNG evolución pesos
     GET  /api/plot/confusion        → PNG matriz de confusión
+    GET  /api/data/points           → JSON con todos los puntos generados (sin mallas)
     GET  /api/visualization/3d      → JSON con puntos + mallas de frontera
     GET  /api/results               → métricas y matriz de confusión
     GET  /api/export/csv            → descarga CSV
@@ -107,6 +108,27 @@ def health():
     return {"status": "ok", "message": "API LISTA Y CONECTADA"}
 
 
+@app.post("/api/reset")
+def reset_state():
+    """Reinicia el estado global: borra datos, modelo y métricas."""
+    if state.phase == Phase.TRAINING:
+        raise HTTPException(409, "No se puede reiniciar mientras hay un entrenamiento en curso.")
+    state.X            = None
+    state.y            = None
+    state.nn           = None
+    state.generator    = None
+    state.phase        = Phase.IDLE
+    state.epoch        = 0
+    state.total_epochs = 0
+    state.loss         = 0.0
+    state.accuracy     = 0.0
+    state.progress     = 0.0
+    state.message      = "API lista. Esperando configuracion."
+    state.train_config = {}
+    state.error_msg    = ""
+    return {"ok": True, "message": "Estado reiniciado correctamente."}
+
+
 @app.get("/api/status")
 def get_status():
     return state.to_status_dict()
@@ -126,6 +148,8 @@ def generate_data(req: GenerateRequest):
 
         # Instancias
         if req.equal_instances:
+            # n_instances = cantidad POR CLASE (el DataGenerator multiplica por n_classes).
+            # Con 2 clases y 50 instancias → 50 × 2 = 100 instancias totales.
             instances = req.n_instances
         else:
             if not req.instances_per_class or len(req.instances_per_class) != n:
@@ -282,6 +306,29 @@ def plot_confusion():
                     media_type="image/png")
 
 
+# ─────────────────────── Puntos de datos ────────────────────────────
+@app.get("/api/data/points")
+def get_data_points():
+    """Devuelve todos los puntos generados con su clase real (y predicha si hay modelo)."""
+    if state.X is None or state.y is None:
+        raise HTTPException(400, "Primero genera los datos.")
+    has_model = state.nn is not None
+    y_pred = state.nn.predict(state.X) if has_model else state.y
+    points = [
+        {
+            "x"           : float(state.X[i, 0]),
+            "y"           : float(state.X[i, 1]),
+            "z"           : float(state.X[i, 2]),
+            "class_id"    : int(state.y[i]),
+            "predicted_id": int(y_pred[i]),
+            "correct"     : bool(int(state.y[i]) == int(y_pred[i])),
+            "confidence"  : 0.0,
+        }
+        for i in range(len(state.X))
+    ]
+    return {"points": points, "total": len(points)}
+
+
 # ─────────────────────── Visualización 3D ────────────────────────────
 @app.get("/api/visualization/3d")
 def visualization_3d(grid_n: int = 24):
@@ -319,7 +366,7 @@ def get_results():
                       if (precision + recall) > 0 else 0.0)
         per_class.append({
             "class_id"  : i,
-            "class_name": f"Clase {i}",
+            "class_name": f"Clase {i + 1}",
             "total"     : total_real,
             "correct"   : correct,
             "precision" : round(precision, 2),
@@ -327,14 +374,18 @@ def get_results():
             "f1"        : round(f1,        2),
         })
 
+    epochs_done = getattr(nn, 'epochs_done', state.total_epochs)
+
     return {
-        "accuracy"          : round(acc, 2),
-        "confusion_matrix"  : confusion_matrix_wrapped,
-        "per_class_metrics" : per_class,
-        "architecture"      : nn.layer_sizes,
-        "activation"        : nn.activation_name,
-        "epochs"            : state.total_epochs,
-        "total_params"      : sum(w.size for w in nn.W) + sum(b.size for b in nn.b),
+        "accuracy"           : round(acc, 2),
+        "confusion_matrix"   : confusion_matrix_wrapped,
+        "per_class_metrics"  : per_class,
+        "architecture"       : nn.layer_sizes,
+        "activation"         : nn.activation_name,
+        "epochs"             : epochs_done,           # épocas realmente ejecutadas
+        "epochs_configured"  : state.total_epochs,    # épocas configuradas por el usuario
+        "early_stopped"      : epochs_done < state.total_epochs,
+        "total_params"       : sum(w.size for w in nn.W) + sum(b.size for b in nn.b),
     }
 
 

@@ -84,6 +84,7 @@ class NeuralNetwork:
     def _reset_history(self):
         self.loss_history     = []   # pérdida por registro
         self.accuracy_history = []   # precisión por registro
+        self.epoch_history    = []   # época real en que se hizo cada registro
         # weight_history[t][l] = array 1D con todos los pesos aplanados de la capa l
         self.weight_history   = []
 
@@ -224,17 +225,25 @@ class NeuralNetwork:
     # ------------------------------------------------------------------ #
     #  Entrenamiento                                                       #
     # ------------------------------------------------------------------ #
-    def train(self, X, y, epochs=1000, record_every=10, callback=None):
+    def train(self, X, y, epochs=1000, record_every=10, callback=None,
+              patience=30, min_delta=1e-3):
         """
-        Entrenamiento completo del modelo.
+        Entrenamiento completo del modelo con early stopping.
 
         Parámetros
         ----------
         X            : ndarray (m, 3)  — datos de entrada
         y            : ndarray (m,)   — etiquetas de clase (0-indexadas)
-        epochs       : int            — número de épocas
+        epochs       : int            — número máximo de épocas
         record_every : int            — frecuencia de registro en historial
         callback     : callable(epoch, loss, acc, pct) — para actualizar GUI
+        patience     : int            — cantidad de registros consecutivos sin
+                                        mejora antes de detener (0 = sin early stopping).
+                                        Con record_every=10 y patience=30 → 300 épocas
+                                        de paciencia.
+        min_delta    : float          — mejora mínima RELATIVA en pérdida para contar
+                                        como progreso real y resetear la paciencia.
+                                        1e-3 = 0.1% de mejora relativa requerida.
 
         Retorna
         -------
@@ -244,7 +253,15 @@ class NeuralNetwork:
         y_oh      = self._one_hot(y, n_classes)
         self._reset_history()
 
+        best_loss        = float('inf')
+        no_improve_count = 0
+        perfect_acc_count = 0   # épocas de registro consecutivas con acc >= 99.9 %
+        best_W           = None
+        best_b           = None
+        self.epochs_done = 0   # épocas realmente ejecutadas
+
         for epoch in range(1, epochs + 1):
+            self.epochs_done = epoch
             y_pred = self.forward(X)
             loss   = self._cross_entropy(y_pred, y_oh)
             self.backward(y_oh)
@@ -257,6 +274,7 @@ class NeuralNetwork:
                 acc = self.compute_accuracy(X, y)
                 self.loss_history.append(loss)
                 self.accuracy_history.append(acc)
+                self.epoch_history.append(epoch)   # época real para eje X de gráficas
                 # Snapshot de todos los pesos aplanados por capa
                 self.weight_history.append(
                     [self.W[l].flatten().copy() for l in range(self.n_layers)]
@@ -264,6 +282,42 @@ class NeuralNetwork:
                 if callback:
                     pct = epoch / epochs
                     callback(epoch, loss, acc, pct)
+
+                # ── Early stopping ────────────────────────────────────────────
+                if patience > 0:
+                    # Criterio 1: precisión perfecta sostenida (≥ 99.9 % durante
+                    # 5 registros consecutivos).  Útil para datasets simples
+                    # donde la pérdida sigue bajando mínimamente pero el modelo
+                    # ya clasifica perfectamente todos los puntos.
+                    if acc >= 0.999:
+                        perfect_acc_count += 1
+                        if perfect_acc_count >= 5:
+                            if best_W is not None:
+                                self.W = best_W
+                                self.b = best_b
+                            break
+                    else:
+                        perfect_acc_count = 0
+
+                    # Criterio 2: mejora relativa insuficiente en la pérdida.
+                    # Se usa mejora relativa en lugar de absoluta para que funcione
+                    # tanto con pérdidas grandes (inicio) como pequeñas (convergencia).
+                    rel_improve = (best_loss - loss) / (best_loss + 1e-15)
+                    if rel_improve > min_delta:
+                        # Mejora real → guardar mejores pesos y resetear contador
+                        best_loss        = loss
+                        no_improve_count = 0
+                        best_W = [w.copy() for w in self.W]
+                        best_b = [b.copy() for b in self.b]
+                    else:
+                        no_improve_count += 1
+                        if no_improve_count >= patience:
+                            # Sin mejora durante `patience` registros → detener
+                            # Restaurar los mejores pesos encontrados
+                            if best_W is not None:
+                                self.W = best_W
+                                self.b = best_b
+                            break
 
         return self.loss_history, self.accuracy_history, self.weight_history
 

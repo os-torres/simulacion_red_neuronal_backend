@@ -60,11 +60,22 @@ class AppState:
         self.progress = 1.0
         acc           = self.nn.compute_accuracy(self.X, self.y) if self.nn is not None else 0
         self.accuracy = acc
-        self.message  = (
+        # Épocas realmente ejecutadas (puede ser < total_epochs por early stopping)
+        done = getattr(self.nn, 'epochs_done', self.total_epochs)
+        self.epoch = done   # sincronizar con el último epoch real
+        early = done < self.total_epochs
+        if early:
+            epoch_str = f"{done}/{self.total_epochs} (parada temprana (!)"
+        else:
+            epoch_str = f"{done}/{self.total_epochs}"
+        self.message = (
             f"ENTRENAMIENTO FINALIZADO | "
             f"PRECISIÓN: {acc*100:.2f}% | "
-            f"ÉPOCAS: {self.total_epochs}"
+            f"ÉPOCAS: {epoch_str}"
         )
+        # Guardar para el PDF
+        self.train_config['epochs_done_str'] = str(done)
+        self.train_config['early_stopped']   = early
 
     def set_error(self, msg: str):
         self.phase     = Phase.ERROR

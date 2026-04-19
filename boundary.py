@@ -10,11 +10,19 @@ import numpy as np
 from skimage.measure import marching_cubes
 from state import state
 
-# Colores HEX por clase (mismo orden que Unity y Python GUI)
+# Colores HEX por clase (orden: Clase 1 = verde, Clase 2 = azul, Clase 3 = rojo, …)
+# class_id 0 → Clase 1, class_id 1 → Clase 2, etc.
 CLASS_COLORS = [
-    "#E74C3C", "#3498DB", "#2ECC71", "#F39C12",
-    "#9B59B6", "#1ABC9C", "#E67E22", "#34495E",
-    "#FF6B6B", "#4ECDC4",
+    "#2ECC71",  # verde    — Clase 1 (id 0)
+    "#3498DB",  # azul     — Clase 2 (id 1)
+    "#E74C3C",  # rojo     — Clase 3 (id 2)
+    "#F39C12",  # naranja  — Clase 4 (id 3)
+    "#9B59B6",  # morado   — Clase 5 (id 4)
+    "#1ABC9C",  # turquesa — Clase 6 (id 5)
+    "#E67E22",  # ámbar    — Clase 7 (id 6)
+    "#34495E",  # pizarra  — Clase 8 (id 7)
+    "#FF6B6B",  # rosa     — Clase 9 (id 8)
+    "#4ECDC4",  # aqua     — Clase 10 (id 9)
 ]
 
 
